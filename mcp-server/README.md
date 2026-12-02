@@ -2,12 +2,10 @@
 
 En ekstern [MCP](https://modelcontextprotocol.io)-server (Model Context Protocol)
 som gjør Family Dash tilgjengelig som **custom connector** i Claude på
-[claude.ai](https://claude.ai) — inkludert mobilappen. Da kan Claude finne en
-oppskrift, legge den i middagsarkivet, planlegge den på en ukedag og legge
-ingrediensene i handlelisten — i én og samme samtale:
+[claude.ai](https://claude.ai) — inkludert mobilappen. Da kan Claude legge varer på
+handlelista, se hva som står der og rydde i varenavnene familien bruker:
 
-> «Finn en god oppskrift på lakseplukkfisk, legg den i middagsarkivet, planlegg
-> den til torsdag og legg ingrediensene i handlelista.»
+> «Legg melk, egg og to pakker kjøttdeig på handlelista.»
 
 Serveren kjører som en Cloud Function (2nd gen) i samme Firebase-prosjekt som
 appen. Den bruker `firebase-admin` med prosjektets innebygde tjenestekonto —
@@ -22,13 +20,6 @@ Cursor og VS Code.
 
 | Verktøy | Gjør |
 | --- | --- |
-| `list_dinners` | Søk/list i middagsarkivet |
-| `add_dinner` | Legg ny oppskrift i middagsarkivet (ingredienser, lenke, steg …) |
-| `update_dinner` | Endre en eksisterende middag (navn, ingredienser, lenke, steg …) |
-| `delete_dinner` | Slett en middag fra arkivet og fjern den fra ukeplanene |
-| `get_week_plan` | Hent ukeplanen med oppløste middagsnavn |
-| `plan_dinner` | Legg en middag på en gitt dato |
-| `remove_planned_dinner` | Fjern planlagt middag fra en dato |
 | `get_shopping_lists` | List handlelister med kategorier |
 | `get_shopping_items` | Hent varene på en liste |
 | `get_known_items` | Varenavnene familien faktisk bruker, med kategori — så Claude skriver «Fløte», ikke «Matfløte» |
@@ -91,7 +82,7 @@ for klienter som støtter det (på claude.ai er header-autentisering foreløpig 
 beta). Uten gyldig token svarer serveren 401 på alt.
 
 Sikkerhetsmodellen er altså en *capability-URL*: alle som kjenner URL-en kan
-lese og endre middagsplaner og handlelister — men ikke noe annet; verktøyene er
+lese og endre handlelister — men ikke noe annet; verktøyene er
 avgrenset til disse collections, og dataene er lite sensitive. Tokenen roteres
 på minutter ved behov: generer en ny `MCP_SECRET` i `.env`, deploy på nytt, og
 oppdater URL-en i connectoren. Vurder full OAuth 2.1 hvis omfanget vokser.

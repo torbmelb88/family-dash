@@ -2,37 +2,36 @@
 
 > **▶ [Prøv live-demoen](https://torbmelb88.github.io/family-dash/)** — kjører i demo-modus med en fiktiv familie og syntetiske data. Ingen innlogging, og ingenting du gjør lagres.
 
-Et delt dashboard for familien: planlegg ukens middager, hold handlelisten oppdatert i sanntid og kryss av felles gjøremål — på mobil, nettbrett og desktop.
+En felles handleliste for familien. Skriv inn det dere trenger, kryss av i butikken, og alle ser endringene med en gang — på mobil, nettbrett og desktop.
 
-![Dashboard med ukens middagsplan](docs/screenshots/dashboard.png)
+| Handleliste | Endre vare |
+| --- | --- |
+| ![Handleliste med hurtigvalg og kategorier](docs/screenshots/handleliste-mobil.png) | ![Ark for å endre en vare](docs/screenshots/vareark-mobil.png) |
 
 ## Funksjoner
 
-- **Middagsplanlegging** — ukesvisning der middager legges til fra et gjenbrukbart arkiv. Lim inn en hel oppskrift som tekst, så parses rett, ingredienser, porsjoner, tid og fremgangsmåte automatisk, og et matchende bilde hentes fra Unsplash (norske retter oversettes til engelsk for bedre treff).
-- **Kokkemodus** — stegvis visning av oppskriften med ingrediensliste og timer, tilpasset et kjøkken med skitne fingre.
-- **Handleliste i sanntid** — flere lister, varer gruppert i kategorier, antall og avkryssing synkroniseres mellom alle familiemedlemmer via Firestore.
-- **Butikkprofiler** — definer rekkefølgen på kategoriene slik *din* butikk er organisert, og bruk butikkmodus for å gå gjennom listen hylle for hylle. Appen husker hvilken kategori en vare sist ble plassert i, og foreslår kjente varer mens du skriver i handlelista og i ingredienslista på en ny middag.
-- **Sjekklister** — felles gjøremål organisert i seksjoner.
+- **Åpner rett i lista** — ett skrivefelt øverst, trykk på en vare for å krysse den av.
+- **Sanntid** — varer, antall og avkryssing synkroniseres mellom alle familiemedlemmer via Firestore.
+- **Virker uten dekning** — lista ligger lokalt på enheten, så den kan åpnes og krysses av i butikken. Endringene sendes når nettet er tilbake.
+- **Husker varene deres** — forslag mens du skriver, og hurtigvalg for det dere kjøper oftest. Appen husker også hvilken kategori en vare hører til.
+- **Sortert slik butikken er lagt opp** — varene grupperes i kategorier, og du bestemmer rekkefølgen på kategoriene per liste.
+- **Flere lister** — f.eks. dagligvarer, apotek og byggevarer, med hver sine kategorier.
 - **Familiedeling** — opprett en familie og inviter andre med en kode. Innlogging med e-post/passord eller Google.
-- **Flerspråklig** — norsk, engelsk, dansk, svensk, tysk, fransk, spansk og arabisk (med RTL-layout).
 - **Android-app** — pakket med Capacitor i tillegg til web.
-- **Claude-integrasjon (MCP)** — be Claude om en oppskrift i en vanlig samtale (også på mobilen), og få den lagt rett inn i middagsarkivet, ukeplanen og handlelisten via en egen MCP-server.
+- **Claude-integrasjon (MCP)** — be Claude legge varer på handlelista i en vanlig samtale, via en egen MCP-server.
 
-| Handleliste | Mobil |
-| --- | --- |
-| ![Handleliste med kategorier](docs/screenshots/handleliste.png) | ![Dashboard på mobil](docs/screenshots/dashboard-mobil.png) |
+Appen hadde tidligere også middagsplanlegging, oppskrifter og sjekklister. Det ble fjernet for å gjøre den til en ren handleliste; den gamle versjonen ligger i git-historikken.
 
 ## Teknologi
 
 - **React 19** + **Vite 7**, **Tailwind CSS**, **framer-motion**, **lucide-react**
-- **Firebase**: Authentication, Cloud Firestore (sanntidssynkronisering), Hosting
+- **Firebase**: Authentication, Cloud Firestore (sanntidssynkronisering med lokal kopi), Hosting
 - **Capacitor 8** for Android-innpakning
-- **i18next** for internasjonalisering
 - **MCP-server** (Model Context Protocol) på Cloud Functions for Claude-integrasjon
 
 ## Prøv demoen — uten oppsett
 
-Appen har en innebygd demo-modus med en fiktiv familie og syntetiske data (ukeplaner genereres relativt til dagens dato). Ingen Firebase-konfigurasjon trengs:
+Appen har en innebygd demo-modus med en fiktiv familie og syntetiske data. Ingen Firebase-konfigurasjon trengs:
 
 ```bash
 git clone https://github.com/torbmelb88/family-dash.git
@@ -52,8 +51,6 @@ Demo-modusen fungerer ved at all data- og autentiseringstilgang går gjennom én
 3. Kopier `firestore.rules.example` til `firestore.rules`, legg inn UID-ene som skal ha tilgang, og deploy: `firebase deploy --only firestore:rules`.
 4. `npm run dev` for utvikling, `npm run build` + `firebase deploy --only hosting` for produksjon.
 
-Unsplash-bildesøk er valgfritt — legg inn en [Unsplash API-nøkkel](https://unsplash.com/developers) i `.env` for å aktivere det.
-
 ## Android
 
 ```bash
@@ -66,23 +63,30 @@ npx cap open android   # åpner Android Studio for bygg/kjøring
 
 I [mcp-server/](mcp-server/) ligger en ekstern MCP-server som gjør Family Dash
 tilgjengelig som «custom connector» på [claude.ai](https://claude.ai) — også i
-mobilappen. Da kan du be Claude finne en oppskrift, legge den i middagsarkivet,
-planlegge den på en ukedag og legge ingrediensene i handlelisten, i én og samme
-samtale. Serveren kjører som en Cloud Function i samme Firebase-prosjekt og
-eksponerer verktøy for middagsarkiv, ukeplan og handlelister. Se
-[mcp-server/README.md](mcp-server/README.md) for oppsett.
+mobilappen. Da kan du be Claude legge varer på handlelista, se hva som står der
+og rydde i varenavnene familien bruker. Serveren kjører som en Cloud Function i
+samme Firebase-prosjekt. Se [mcp-server/README.md](mcp-server/README.md) for oppsett.
+
+## Datamodell
+
+```
+users/{uid}                              → { familyId }
+families/{familyId}                      → { members[], defaultShoppingListId }
+  shoppingLists/{listId}                 → { name, categoryOrder[] }
+    items/{itemId}                       → { name, checked, quantity, note, categoryId }
+  shoppingListCategories/{categoryId}    → { name, listId }
+  categoryHistory/{varenavn}             → { name, categoryId, uses, alias? }   (vareminnet)
+```
 
 ## Prosjektstruktur
 
 ```
 src/
-├── components/   # Modaler, ukesvisning, butikkmodus m.m.
+├── components/   # Ark og dialoger (vare, kategorier, bekreftelse), forslagsliste
 ├── contexts/     # AuthContext
-├── hooks/        # useWeeklyPlan, useShoppingList, useChecklist, useFamily
-├── locales/      # Oversettelser (8 språk)
-├── pages/        # Dashboard, ShoppingList, Settings, Account, Login, Register
-├── services/     # backend-fasade, Firebase-init, demo-backend, Unsplash-klient
-└── utils/        # Dato-hjelpere, oppskriftsparser
+├── hooks/        # useShoppingList, useKnownItems, useSuggestionNavigation
+├── pages/        # ShoppingList (forsiden), Account, Login, Register
+└── services/     # backend-fasade, Firebase-init, demo-backend, api
 mcp-server/       # MCP-server for Claude-integrasjon (Cloud Functions)
 ```
 

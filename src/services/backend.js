@@ -42,6 +42,7 @@ export const writeBatch = fs.writeBatch;
 export const deleteField = fs.deleteField;
 export const serverTimestamp = fs.serverTimestamp;
 export const arrayUnion = fs.arrayUnion;
+export const increment = fs.increment;
 
 // Auth
 export const onAuthStateChanged = fa.onAuthStateChanged;

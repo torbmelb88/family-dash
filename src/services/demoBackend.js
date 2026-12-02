@@ -131,10 +131,16 @@ export function arrayUnion(...items) {
     return { __arrayUnion: items };
 }
 
+export function increment(n) {
+    return { __increment: n };
+}
+
 function applyValues(target, values) {
     Object.entries(values).forEach(([key, value]) => {
         if (value === DELETE_SENTINEL) {
             delete target[key];
+        } else if (value && typeof value === 'object' && typeof value.__increment === 'number') {
+            target[key] = (Number(target[key]) || 0) + value.__increment;
         } else if (value && typeof value === 'object' && Array.isArray(value.__arrayUnion)) {
             const existing = Array.isArray(target[key]) ? target[key] : [];
             target[key] = [...existing, ...value.__arrayUnion];

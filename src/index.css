@@ -2,8 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Mørk drakt (standard) ───────────────────────────────────────────
+   Samme toner som smarthus-dashbordet: nattblå flater og oransje aksent. */
+:root {
+  --c-background: 10 14 26;
+  --c-surface: 24 31 52;
+  --c-primary: 245 158 11;
+  --c-secondary: 16 185 129;
+  --c-on-accent: 23 16 2;
+  --c-ink: 248 250 252;
+  --c-muted: 148 163 184;
+  --c-faint: 107 122 148;
+  --c-line: 44 54 82;
+  --c-line-strong: 66 78 110;
+  --c-danger: 248 113 113;
+  --c-scrim: rgb(0 0 0 / 0.72);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: dark;
+}
+
+/* ── Tavledrakt ──────────────────────────────────────────────────────
+   Brukes når appen vises innebygd på kjøkkentavla (familiesiden i Homeydash):
+   papir, gråblyant og håndskrift. Fargene er de samme som tavla bruker. */
+[data-theme='tavle'] {
+  --c-background: 251 250 245;   /* papir */
+  --c-surface: 247 245 239;      /* tavle */
+  --c-primary: 58 110 165;       /* blå fargeblyant */
+  --c-secondary: 68 66 60;
+  --c-on-accent: 68 66 60;
+  --c-ink: 68 66 60;             /* mørk grafitt */
+  --c-muted: 117 114 106;        /* lysere grafitt */
+  --c-faint: 150 146 135;
+  --c-line: 216 212 198;         /* tynn blyantlinje */
+  --c-line-strong: 91 88 79;     /* strek på bokser og knapper */
+  --c-danger: 181 65 61;         /* rød fargeblyant */
+  --c-scrim: rgb(70 67 58 / 0.4);
+  --font-sans: 'Caveat', 'Segoe Script', cursive;
+  --wobble: 255px 15px 225px 15px / 15px 225px 15px 255px; /* håndtegnet, litt skeiv ramme */
+  color-scheme: light;
+  /* Håndskriften er liten i forhold til punktstørrelsen; alt skaleres opp sammen med den */
+  font-size: 137.5%;
+}
+
 @layer base {
   body {
-    @apply bg-background text-white font-sans antialiased;
+    @apply bg-background text-ink font-sans antialiased;
   }
+}
+
+/* Tavla tegner med strek, ikke fylte flater: knapper, faner og avkryssing blir blyantrammer. */
+[data-theme='tavle'] .rounded-lg,
+[data-theme='tavle'] .rounded-xl,
+[data-theme='tavle'] .rounded-full {
+  border-radius: var(--wobble);
+}
+
+[data-theme='tavle'] .bg-primary {
+  background-color: rgb(91 88 79 / 0.12);
+  border: 2px solid rgb(var(--c-line-strong));
+}
+
+[data-theme='tavle'] .bg-secondary {
+  background-color: transparent;
+  border-color: rgb(var(--c-line-strong));
+}
+
+[data-theme='tavle'] .bg-danger {
+  background-color: transparent;
+  border: 2px solid rgb(var(--c-danger));
+  color: rgb(var(--c-danger));
+}
+
+[data-theme='tavle'] input,
+[data-theme='tavle'] select {
+  background-color: transparent;
+  border-width: 2px;
+  border-color: rgb(var(--c-line-strong));
+}
+
+[data-theme='tavle'] .shadow-2xl,
+[data-theme='tavle'] .shadow-lg {
+  box-shadow: 0 16px 40px rgb(60 56 46 / 0.25);
+}
+
+[data-theme='tavle'] .backdrop-blur-sm,
+[data-theme='tavle'] .backdrop-blur-md {
+  backdrop-filter: none;
+}
+
+[data-theme='tavle'] * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--c-line)) transparent;
+}
+
+/* Håndskriften heller ut over sin egen boks; uten litt luft kuttes siste bokstav av `truncate` */
+[data-theme='tavle'] .truncate {
+  padding-right: 0.2em;
 }

@@ -23,10 +23,13 @@ export function useKnownItems(familyId) {
             const canonical = new Map();
             for (const d of docs) {
                 if (d.alias) continue;
-                canonical.set(d.key, { key: d.key, name: d.name || capitalize(d.key), categoryId: d.categoryId || null, aliases: [] });
+                canonical.set(d.key, { key: d.key, name: d.name || capitalize(d.key), categoryId: d.categoryId || null, uses: d.uses || 0, aliases: [], aliasKeys: [] });
             }
             for (const d of docs) {
-                if (d.alias && canonical.has(d.alias)) canonical.get(d.alias).aliases.push(d.name || capitalize(d.key));
+                if (!d.alias || !canonical.has(d.alias)) continue;
+                const target = canonical.get(d.alias);
+                target.aliases.push(d.name || capitalize(d.key));
+                target.aliasKeys.push(d.key);
             }
             setKnownItems([...canonical.values()].sort((a, b) => a.name.localeCompare(b.name, 'nb')));
         }, (err) => {
@@ -37,6 +40,22 @@ export function useKnownItems(familyId) {
     }, [familyId]);
 
     return familyId ? knownItems : EMPTY;
+}
+
+/**
+ * Finds the family's known item for a typed name — by its own key or a merged spelling — in
+ * the list already in memory, so adding an item never waits on the network (think: in the shop).
+ */
+export function findKnownItem(knownItems, key) {
+    if (!key) return null;
+    return knownItems.find(i => i.key === key || i.aliasKeys.includes(key)) || null;
+}
+
+/** The items the family adds most often — the quick picks above the list. */
+export function mostUsedItems(knownItems) {
+    return knownItems
+        .filter(i => i.uses > 0)
+        .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name, 'nb'));
 }
 
 /**

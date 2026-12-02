@@ -42,20 +42,21 @@ export default function Login() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-background px-4">
-            <div className="w-full max-w-md bg-surface p-8 rounded-2xl shadow-2xl border border-white/5 backdrop-blur-sm">
-                <h2 className="text-3xl font-bold text-center mb-2 text-white">Velkommen tilbake</h2>
-                <p className="text-center text-gray-400 mb-8">Logg inn for å se familiens dashboard</p>
+            <div className="w-full max-w-md bg-surface p-8 rounded-2xl shadow-2xl border border-line/50 backdrop-blur-sm">
+                <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="w-16 h-16 mx-auto mb-4" />
+                <h2 className="text-3xl font-bold text-center mb-2 text-ink">Handleliste</h2>
+                <p className="text-center text-muted mb-8">Logg inn for å se handlelista</p>
 
-                {error && <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-lg mb-6 text-sm text-center">{error}</div>}
+                {error && <div className="bg-danger/10 border border-danger/50 text-danger p-3 rounded-lg mb-6 text-sm text-center">{error}</div>}
 
                 <button
                     onClick={enableDemo}
-                    className="w-full bg-gradient-to-r from-secondary to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-secondary/25 flex items-center justify-center gap-2 mb-3"
+                    className="w-full bg-gradient-to-r from-secondary to-secondary hover:from-secondary hover:to-secondary text-on-accent font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-secondary/25 flex items-center justify-center gap-2 mb-3"
                 >
                     <Sparkles className="w-5 h-5" />
                     Prøv demo med testdata
                 </button>
-                <p className="text-center text-gray-500 text-xs mb-6">
+                <p className="text-center text-faint text-xs mb-6">
                     {isFirebaseConfigured
                         ? 'Utforsk appen med en fiktiv familie — ingen konto trengs.'
                         : 'Firebase er ikke konfigurert, så innlogging er utilgjengelig. Demoen fungerer uten oppsett.'}
@@ -76,37 +77,37 @@ export default function Login() {
                 </button>
 
                 <div className="flex items-center gap-4 mb-6">
-                    <div className="h-px bg-white/10 flex-grow"></div>
-                    <span className="text-gray-500 text-sm">eller med e-post</span>
-                    <div className="h-px bg-white/10 flex-grow"></div>
+                    <div className="h-px bg-ink/10 flex-grow"></div>
+                    <span className="text-faint text-sm">eller med e-post</span>
+                    <div className="h-px bg-ink/10 flex-grow"></div>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300 ml-1">E-post</label>
+                        <label className="text-sm font-medium text-ink/80 ml-1">E-post</label>
                         <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 h-5 w-5" />
+                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-faint h-5 w-5" />
                             <input
                                 type="email"
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full bg-background/50 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+                                className="w-full bg-background/50 border border-line-strong rounded-xl py-3 pl-10 pr-4 text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
                                 placeholder="din@epost.no"
                             />
                         </div>
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-300 ml-1">Passord</label>
+                        <label className="text-sm font-medium text-ink/80 ml-1">Passord</label>
                         <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 h-5 w-5" />
+                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-faint h-5 w-5" />
                             <input
                                 type="password"
                                 required
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full bg-background/50 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
+                                className="w-full bg-background/50 border border-line-strong rounded-xl py-3 pl-10 pr-4 text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
                                 placeholder="••••••••"
                             />
                         </div>
@@ -115,16 +116,16 @@ export default function Login() {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full bg-gradient-to-r from-primary to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-primary/25 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full bg-gradient-to-r from-primary to-primary hover:from-primary hover:to-primary text-on-accent font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-primary/25 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {loading ? 'Logger inn...' : 'Logg inn'}
                     </button>
                 </form>
 
                 <div className="mt-8 text-center">
-                    <p className="text-gray-400 text-sm">
+                    <p className="text-muted text-sm">
                         Har du ikke en familie enda?{' '}
-                        <Link to="/register" className="text-primary hover:text-blue-400 font-medium transition-colors">
+                        <Link to="/register" className="text-primary hover:text-primary font-medium transition-colors">
                             Opprett ny familie
                         </Link>
                     </p>

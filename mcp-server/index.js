@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { timingSafeEqual } from 'crypto';
-import { parseIngredientLine, splitDescriptors, capitalize } from './ingredientName.js';
+import { splitDescriptors, capitalize } from './ingredientName.js';
 
 initializeApp();
 const db = getFirestore();
@@ -28,37 +28,6 @@ async function getFamilyId() {
     if (snap.size > 1) throw new Error('Multiple families found — set FAMILY_ID or OWNER_UID env var to disambiguate.');
     cachedFamilyId = snap.docs[0].id;
     return cachedFamilyId;
-}
-
-// ---------- week/date helpers (mirrors src/utils/dateUtils.js) ----------
-
-const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-
-function parseDate(dateStr) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) throw new Error(`Invalid date "${dateStr}" — use YYYY-MM-DD.`);
-    const d = new Date(`${dateStr}T12:00:00Z`);
-    if (isNaN(d)) throw new Error(`Invalid date "${dateStr}".`);
-    return d;
-}
-
-function getWeekNumber(d) {
-    d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-}
-
-function getStartOfWeek(date) {
-    const d = new Date(date);
-    const day = d.getUTCDay();
-    const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1);
-    d.setUTCDate(diff);
-    return d;
-}
-
-function getWeekDocId(date) {
-    const startOfWeek = getStartOfWeek(date);
-    return `${startOfWeek.getUTCFullYear()}-${String(getWeekNumber(startOfWeek)).padStart(2, '0')}`;
 }
 
 function normalizeItemName(name) {
@@ -186,58 +155,6 @@ function fail(message) {
 
 // ---------- Unsplash image lookup (mirrors src/services/unsplash.js) ----------
 
-async function translateToEnglish(text) {
-    try {
-        const res = await fetch(
-            `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=no|en`
-        );
-        if (!res.ok) return text;
-        const data = await res.json();
-        return data.responseData?.translatedText || text;
-    } catch {
-        return text;
-    }
-}
-
-async function fetchDinnerImage(dishName) {
-    const accessKey = process.env.UNSPLASH_ACCESS_KEY;
-    if (!dishName || !accessKey) return null;
-    try {
-        const englishName = await translateToEnglish(dishName);
-        const query = encodeURIComponent(`${englishName} food`);
-        const url = `https://api.unsplash.com/search/photos?query=${query}&per_page=1&orientation=landscape&client_id=${accessKey}`;
-        const res = await fetch(url);
-        if (!res.ok) return null;
-        const data = await res.json();
-        return data.results?.[0]?.urls?.regular || null;
-    } catch (err) {
-        console.error('Unsplash lookup failed:', err);
-        return null;
-    }
-}
-
-/** Ingredients whose parsed name differs from a product the family already uses. */
-async function ingredientWarningsFor(familyId, ingredients) {
-    const known = await loadKnownItems(familyId);
-    const warnings = [];
-    for (const line of ingredients) {
-        const name = parseIngredientLine(line).name;
-        const { match } = matchKnownItem(name, known);
-        // Only merged spellings (aliases) are "wrong" names. A compound match ("Rød paprika" → Paprika)
-        // is a different product that merely shares the category, so it is not flagged.
-        if (match && match.matchedVia === 'alias') warnings.push({ ingredient: name, familyUses: match.name });
-    }
-    return warnings;
-}
-
-function withIngredientHint(result, ingredientWarnings) {
-    if (ingredientWarnings.length) {
-        result.ingredientWarnings = ingredientWarnings;
-        result.hint = 'These ingredient names are merged spellings of products the family already uses; prefer the family name so shopping list items match.';
-    }
-    return result;
-}
-
 async function resolveListId(familyId, listId) {
     if (listId) return listId;
     const familyDoc = await db.doc(`families/${familyId}`).get();
@@ -251,188 +168,6 @@ async function resolveListId(familyId, listId) {
 
 function buildServer() {
     const server = new McpServer({ name: 'family-dash', version: '1.0.0' });
-
-    server.registerTool('list_dinners', {
-        title: 'List dinners',
-        description: 'List dinners in the family dinner archive (middagsarkivet), optionally filtered by a search term. Returns id, dish name, ingredients, recipe link, portions and cook time.',
-        inputSchema: {
-            search: z.string().optional().describe('Case-insensitive substring match on dish name'),
-        },
-    }, async ({ search }) => {
-        const familyId = await getFamilyId();
-        const snap = await db.collection(`families/${familyId}/dinnerArchive`).get();
-        let dinners = snap.docs.map(d => {
-            const { dish, ingredients, recipeLink, portions, cookTime } = d.data();
-            return { id: d.id, dish, ingredients: ingredients || [], recipeLink: recipeLink || null, portions: portions || null, cookTime: cookTime || null };
-        });
-        if (search) dinners = dinners.filter(d => (d.dish || '').toLowerCase().includes(search.toLowerCase()));
-        return ok(dinners);
-    });
-
-    server.registerTool('add_dinner', {
-        title: 'Add dinner to archive',
-        description: `Add a new dinner/recipe to the family dinner archive (middagsarkivet). Ingredients should be one entry per ingredient, in Norwegian, including quantity (e.g. "400 g kyllingfilet"). Call get_known_items first and reuse the family's product names in the ingredient lines — the ingredient names later become shopping list items and must match to sort correctly. ${NAMING_CONVENTION} The response lists ingredients whose name differs from a known family product. If imageUrl is omitted, a matching food photo is fetched automatically from Unsplash.`,
-        inputSchema: {
-            dish: z.string().describe('Dish name in Norwegian, e.g. "Kylling tikka masala"'),
-            ingredients: z.array(z.string()).describe('Ingredient lines incl. quantities'),
-            recipeLink: z.string().optional().describe('URL to the recipe, if any'),
-            imageUrl: z.string().optional().describe('URL to an image of the dish'),
-            steps: z.array(z.string()).optional().describe('Preparation steps'),
-            portions: z.number().optional(),
-            cookTime: z.string().optional().describe('e.g. "45 min"'),
-        },
-    }, async ({ dish, ingredients, recipeLink, imageUrl, steps, portions, cookTime }) => {
-        const familyId = await getFamilyId();
-        const resolvedImageUrl = imageUrl || await fetchDinnerImage(dish);
-        const dinnerData = {
-            dish,
-            ingredients,
-            recipeLink: recipeLink || null,
-            imageUrl: resolvedImageUrl || null,
-            ...(steps && steps.length > 0 && { steps }),
-            ...(portions && { portions }),
-            ...(cookTime && { cookTime }),
-        };
-        const docRef = await db.collection(`families/${familyId}/dinnerArchive`).add(dinnerData);
-        return ok(withIngredientHint({ id: docRef.id, ...dinnerData }, await ingredientWarningsFor(familyId, ingredients)));
-    });
-
-    server.registerTool('update_dinner', {
-        title: 'Update dinner in archive',
-        description: 'Update an existing dinner in the archive. Only the fields given are changed; ingredients and steps replace the whole list when given. Pass null for recipeLink, imageUrl, portions or cookTime to clear that field, or an empty array to remove steps. Use list_dinners to find the dinnerId and the current values. Reuse the family\'s product names from get_known_items in ingredient lines.',
-        inputSchema: {
-            dinnerId: z.string().describe('Document id from the dinner archive'),
-            dish: z.string().optional().describe('New dish name'),
-            ingredients: z.array(z.string()).optional().describe('Full replacement list of ingredient lines incl. quantities'),
-            recipeLink: z.string().nullable().optional(),
-            imageUrl: z.string().nullable().optional(),
-            steps: z.array(z.string()).optional().describe('Full replacement list of preparation steps; empty array removes steps'),
-            portions: z.number().nullable().optional(),
-            cookTime: z.string().nullable().optional().describe('e.g. "45 min"'),
-        },
-    }, async ({ dinnerId, dish, ingredients, recipeLink, imageUrl, steps, portions, cookTime }) => {
-        const familyId = await getFamilyId();
-        const dinnerRef = db.doc(`families/${familyId}/dinnerArchive/${dinnerId}`);
-        const existing = await dinnerRef.get();
-        if (!existing.exists) return fail(`No dinner with id "${dinnerId}" in the archive.`);
-
-        const updates = {};
-        if (dish !== undefined) {
-            if (!dish.trim()) return fail('dish cannot be empty.');
-            updates.dish = dish.trim();
-        }
-        if (ingredients !== undefined) {
-            const cleaned = ingredients.map(i => i.trim()).filter(Boolean);
-            if (cleaned.length === 0) return fail('ingredients cannot be empty.');
-            updates.ingredients = cleaned;
-        }
-        if (recipeLink !== undefined) updates.recipeLink = recipeLink || null;
-        if (imageUrl !== undefined) updates.imageUrl = imageUrl || null;
-        if (steps !== undefined) updates.steps = steps.length > 0 ? steps : FieldValue.delete();
-        if (portions !== undefined) updates.portions = portions ?? FieldValue.delete();
-        if (cookTime !== undefined) updates.cookTime = cookTime || FieldValue.delete();
-        if (Object.keys(updates).length === 0) return fail('Nothing to update — give at least one field.');
-
-        await dinnerRef.update(updates);
-        const updated = await dinnerRef.get();
-        const { dish: d, ingredients: ing, recipeLink: rl, imageUrl: iu, steps: st, portions: po, cookTime: ct } = updated.data();
-        const result = { id: dinnerId, dish: d, ingredients: ing || [], recipeLink: rl || null, imageUrl: iu || null, steps: st || [], portions: po || null, cookTime: ct || null, changed: Object.keys(updates) };
-        const warnings = updates.ingredients ? await ingredientWarningsFor(familyId, updates.ingredients) : [];
-        return ok(withIngredientHint(result, warnings));
-    });
-
-    server.registerTool('delete_dinner', {
-        title: 'Delete dinner from archive',
-        description: 'Permanently delete a dinner from the archive. Any days on the weekly plans that point to it are cleared too. Confirm with the user before deleting; use list_dinners to find the dinnerId.',
-        inputSchema: {
-            dinnerId: z.string().describe('Document id from the dinner archive'),
-        },
-    }, async ({ dinnerId }) => {
-        const familyId = await getFamilyId();
-        const dinnerRef = db.doc(`families/${familyId}/dinnerArchive/${dinnerId}`);
-        const existing = await dinnerRef.get();
-        if (!existing.exists) return fail(`No dinner with id "${dinnerId}" in the archive.`);
-
-        const plansSnap = await db.collection(`families/${familyId}/weeklyPlans`).get();
-        const batch = db.batch();
-        const removedFromPlan = [];
-        for (const planDoc of plansSnap.docs) {
-            const plan = planDoc.data();
-            const clear = {};
-            for (const day of DAY_KEYS) {
-                if (plan[day]?.dinnerId === dinnerId) {
-                    clear[day] = FieldValue.delete();
-                    removedFromPlan.push({ week: planDoc.id, day });
-                }
-            }
-            if (Object.keys(clear).length) batch.update(planDoc.ref, clear);
-        }
-        batch.delete(dinnerRef);
-        await batch.commit();
-        return ok({ deleted: true, id: dinnerId, dish: existing.get('dish'), removedFromPlan });
-    });
-
-    server.registerTool('get_week_plan', {
-        title: 'Get weekly dinner plan',
-        description: 'Get the planned dinners for the week containing the given date (defaults to the current week). Returns the dinner planned for each weekday, with dish names resolved.',
-        inputSchema: {
-            date: z.string().optional().describe('Any date in the week, YYYY-MM-DD. Defaults to today.'),
-        },
-    }, async ({ date }) => {
-        const familyId = await getFamilyId();
-        const d = date ? parseDate(date) : new Date();
-        const weekDocId = getWeekDocId(d);
-        const weekDoc = await db.doc(`families/${familyId}/weeklyPlans/${weekDocId}`).get();
-        const plan = weekDoc.exists ? weekDoc.data() : {};
-
-        const monday = getStartOfWeek(d);
-        const days = {};
-        for (const [i, key] of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].entries()) {
-            const dayDate = new Date(monday);
-            dayDate.setUTCDate(monday.getUTCDate() + i);
-            const entry = plan[key];
-            let dish = null;
-            if (entry?.dinnerId) {
-                const dinnerDoc = await db.doc(`families/${familyId}/dinnerArchive/${entry.dinnerId}`).get();
-                dish = dinnerDoc.exists ? dinnerDoc.get('dish') : '(deleted dinner)';
-            }
-            days[key] = { date: dayDate.toISOString().slice(0, 10), dinnerId: entry?.dinnerId || null, dish };
-        }
-        return ok({ week: weekDocId, days });
-    });
-
-    server.registerTool('plan_dinner', {
-        title: 'Plan dinner for a day',
-        description: 'Put a dinner from the archive on the weekly plan for a specific date. Use list_dinners (or the id returned by add_dinner) to find the dinnerId.',
-        inputSchema: {
-            date: z.string().describe('The day to plan the dinner for, YYYY-MM-DD'),
-            dinnerId: z.string().describe('Document id from the dinner archive'),
-        },
-    }, async ({ date, dinnerId }) => {
-        const familyId = await getFamilyId();
-        const dinnerDoc = await db.doc(`families/${familyId}/dinnerArchive/${dinnerId}`).get();
-        if (!dinnerDoc.exists) return fail(`No dinner with id "${dinnerId}" in the archive.`);
-        const d = parseDate(date);
-        const weekDocId = getWeekDocId(d);
-        const dayKey = DAY_KEYS[d.getUTCDay()];
-        await db.doc(`families/${familyId}/weeklyPlans/${weekDocId}`).set({ [dayKey]: { dinnerId } }, { merge: true });
-        return ok({ planned: dinnerDoc.get('dish'), date, week: weekDocId, day: dayKey });
-    });
-
-    server.registerTool('remove_planned_dinner', {
-        title: 'Remove planned dinner',
-        description: 'Remove the planned dinner from a specific date on the weekly plan.',
-        inputSchema: {
-            date: z.string().describe('YYYY-MM-DD'),
-        },
-    }, async ({ date }) => {
-        const familyId = await getFamilyId();
-        const d = parseDate(date);
-        const weekDocId = getWeekDocId(d);
-        const dayKey = DAY_KEYS[d.getUTCDay()];
-        await db.doc(`families/${familyId}/weeklyPlans/${weekDocId}`).set({ [dayKey]: FieldValue.delete() }, { merge: true });
-        return ok({ removed: true, date, day: dayKey });
-    });
 
     server.registerTool('get_shopping_lists', {
         title: 'Get shopping lists',
@@ -483,7 +218,7 @@ function buildServer() {
 
     server.registerTool('get_known_items', {
         title: 'Get known shopping items',
-        description: `The product names this family actually uses on the shopping list, with the category each belongs to and any merged duplicate spellings (aliases). Call this before add_shopping_items or add_dinner and reuse these exact names so items sort into the right category and do not become duplicates. ${NAMING_CONVENTION} If you spot duplicates, offer merge_known_items; for names that break the convention, offer rename_known_item. Optionally filtered by substring.`,
+        description: `The product names this family actually uses on the shopping list, with the category each belongs to and any merged duplicate spellings (aliases). Call this before add_shopping_items and reuse these exact names so items sort into the right category and do not become duplicates. ${NAMING_CONVENTION} If you spot duplicates, offer merge_known_items; for names that break the convention, offer rename_known_item. Optionally filtered by substring.`,
         inputSchema: {
             search: z.string().optional().describe('Case-insensitive substring match on item name'),
         },

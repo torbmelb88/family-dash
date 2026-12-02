@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { auth, db, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, doc, setDoc, collection, addDoc, writeBatch, getDoc, updateDoc, arrayUnion } from '../services/backend';
+import { auth, db, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, doc, setDoc, collection, addDoc, writeBatch, getDoc, updateDoc } from '../services/backend';
+import { joinFamily, savePendingJoin, isPermissionDenied } from '../services/api';
 import { Link, useNavigate } from 'react-router-dom';
 import { Lock, Mail, User, Users, ArrowRight } from 'lucide-react';
 
@@ -40,35 +41,25 @@ export default function Register() {
         });
         await batch.commit();
 
-        // 3. Link User to Family
+        // 3. Create the first shopping list, so the app opens on a list that is ready to use
+        const listRef = await addDoc(collection(db, `families/${familyRef.id}/shoppingLists`), { name: 'Dagligvarer' });
+        await updateDoc(familyRef, { defaultShoppingListId: listRef.id });
+
+        // 4. Link User to Family
         await setDoc(doc(db, 'users', user.uid), {
             familyId: familyRef.id
         });
     }
 
-    // Helper: Join existing family
+    // Helper: Join existing family. En konto som ikke er godkjent i Firestore-reglene ennå,
+    // blir nektet her; koden huskes, og appen fullfører innmeldingen etter godkjenning.
     async function joinExistingFamily(user, code, userName) {
-        const familyRef = doc(db, 'families', code);
-        const familyDoc = await getDoc(familyRef);
-
-        if (!familyDoc.exists()) {
-            throw new Error('Fant ingen familie med denne koden.');
+        try {
+            await joinFamily(user, code, userName);
+        } catch (err) {
+            if (!isPermissionDenied(err)) throw err;
+            savePendingJoin(code, userName);
         }
-
-        // Add to members array
-        await updateDoc(familyRef, {
-            members: arrayUnion({
-                uid: user.uid,
-                name: userName || user.displayName || 'Medlem',
-                photoURL: user.photoURL || '',
-                role: 'member'
-            })
-        });
-
-        // Link User to Family
-        await setDoc(doc(db, 'users', user.uid), {
-            familyId: code
-        });
     }
 
     async function handleSubmit(e) {
@@ -91,7 +82,8 @@ export default function Register() {
             navigate('/');
         } catch (err) {
             console.error("Registration failed", err);
-            setError(err.message.includes('auth') ? 'Kunne ikke opprette bruker.' : err.message);
+            if (err.code === 'auth/email-already-in-use') setError('Det finnes allerede en konto med denne e-postadressen. Logg inn i stedet.');
+            else setError(err.message.includes('auth') ? 'Kunne ikke opprette bruker.' : err.message);
         } finally {
             setLoading(false);
         }
@@ -107,9 +99,12 @@ export default function Register() {
 
             // Check if user already exists
             const userDocRef = doc(db, 'users', user.uid);
-            const userDoc = await getDoc(userDocRef);
+            const userDoc = await getDoc(userDocRef).catch(err => {
+                if (!isPermissionDenied(err)) throw err;
+                return null; // ikke godkjent ennå
+            });
 
-            if (userDoc.exists()) {
+            if (userDoc?.exists()) {
                 // User exists, just log in
                 navigate('/');
                 return;
@@ -133,7 +128,7 @@ export default function Register() {
 
         } catch (err) {
             console.error("Google register failed", err);
-            setError('Jada ' + err.message);
+            setError(err.message);
         } finally {
             setLoading(false);
         }
@@ -141,26 +136,26 @@ export default function Register() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-background px-4">
-            <div className="w-full max-w-md bg-surface p-8 rounded-2xl shadow-2xl border border-white/5 backdrop-blur-sm">
-                <h2 className="text-3xl font-bold text-center mb-6 text-white">Velkommen</h2>
+            <div className="w-full max-w-md bg-surface p-8 rounded-2xl shadow-2xl border border-line/50 backdrop-blur-sm">
+                <h2 className="text-3xl font-bold text-center mb-6 text-ink">Velkommen</h2>
 
                 {/* Tabs */}
-                <div className="flex bg-black/20 p-1 rounded-xl mb-8">
+                <div className="flex bg-background/60 p-1 rounded-xl mb-8">
                     <button
                         onClick={() => setIsJoining(false)}
-                        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${!isJoining ? 'bg-secondary text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+                        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${!isJoining ? 'bg-secondary text-on-accent shadow-lg' : 'text-muted hover:text-ink'}`}
                     >
                         Start ny familie
                     </button>
                     <button
                         onClick={() => setIsJoining(true)}
-                        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${isJoining ? 'bg-primary text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+                        className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${isJoining ? 'bg-primary text-on-accent shadow-lg' : 'text-muted hover:text-ink'}`}
                     >
                         Bli med i familie
                     </button>
                 </div>
 
-                {error && <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-lg mb-6 text-sm text-center">{error}</div>}
+                {error && <div className="bg-danger/10 border border-danger/50 text-danger p-3 rounded-lg mb-6 text-sm text-center">{error}</div>}
 
                 <div className="space-y-6">
                     {/* Google Button - Context aware text */}
@@ -179,23 +174,23 @@ export default function Register() {
                     </button>
 
                     <div className="flex items-center gap-4">
-                        <div className="h-px bg-white/10 flex-grow"></div>
-                        <span className="text-gray-500 text-sm">eller bruk e-post</span>
-                        <div className="h-px bg-white/10 flex-grow"></div>
+                        <div className="h-px bg-ink/10 flex-grow"></div>
+                        <span className="text-faint text-sm">eller bruk e-post</span>
+                        <div className="h-px bg-ink/10 flex-grow"></div>
                     </div>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {isJoining && (
                             <div className="space-y-2">
-                                <label className="text-sm font-medium text-primary-300 ml-1">Familiekode</label>
+                                <label className="text-sm font-medium text-primary ml-1">Familiekode</label>
                                 <div className="relative">
-                                    <Users className="absolute left-3 top-1/2 -translate-y-1/2 text-primary-500 h-5 w-5" />
+                                    <Users className="absolute left-3 top-1/2 -translate-y-1/2 text-primary h-5 w-5" />
                                     <input
                                         type="text"
                                         required={isJoining}
                                         value={inviteCode}
                                         onChange={(e) => setInviteCode(e.target.value)}
-                                        className="w-full bg-primary/10 border border-primary/50 rounded-xl py-3 pl-10 pr-4 text-white placeholder-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all font-mono tracking-wider"
+                                        className="w-full bg-primary/10 border border-primary/50 rounded-xl py-3 pl-10 pr-4 text-ink placeholder-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all font-mono tracking-wider"
                                         placeholder="Lim inn kode her..."
                                     />
                                 </div>
@@ -203,45 +198,45 @@ export default function Register() {
                         )}
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-300 ml-1">Ditt navn</label>
+                            <label className="text-sm font-medium text-ink/80 ml-1">Ditt navn</label>
                             <div className="relative">
-                                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 h-5 w-5" />
+                                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-faint h-5 w-5" />
                                 <input
                                     type="text"
                                     required
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    className="w-full bg-background/50 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
+                                    className="w-full bg-background/50 border border-line-strong rounded-xl py-3 pl-10 pr-4 text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
                                     placeholder="Ola Nordmann"
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-300 ml-1">E-post</label>
+                            <label className="text-sm font-medium text-ink/80 ml-1">E-post</label>
                             <div className="relative">
-                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 h-5 w-5" />
+                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-faint h-5 w-5" />
                                 <input
                                     type="email"
                                     required
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    className="w-full bg-background/50 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
+                                    className="w-full bg-background/50 border border-line-strong rounded-xl py-3 pl-10 pr-4 text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
                                     placeholder="din@epost.no"
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-300 ml-1">Passord</label>
+                            <label className="text-sm font-medium text-ink/80 ml-1">Passord</label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 h-5 w-5" />
+                                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-faint h-5 w-5" />
                                 <input
                                     type="password"
                                     required
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    className="w-full bg-background/50 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
+                                    className="w-full bg-background/50 border border-line-strong rounded-xl py-3 pl-10 pr-4 text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
                                     placeholder="Minst 6 tegn"
                                     minLength={6}
                                 />
@@ -251,16 +246,16 @@ export default function Register() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className={`w-full text-white font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${isJoining ? 'bg-gradient-to-r from-primary to-blue-600 hover:from-blue-600 hover:to-blue-700 shadow-primary/25' : 'bg-gradient-to-r from-secondary to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 shadow-secondary/25'}`}
+                            className={`w-full text-on-accent font-bold py-3 px-4 rounded-xl transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${isJoining ? 'bg-gradient-to-r from-primary to-primary hover:from-primary hover:to-primary shadow-primary/25' : 'bg-gradient-to-r from-secondary to-secondary hover:from-secondary hover:to-secondary shadow-secondary/25'}`}
                         >
                             {loading ? 'Jobber...' : (isJoining ? 'Bli med i familien' : 'Opprett familie')}
                         </button>
                     </form>
 
                     <div className="text-center">
-                        <p className="text-gray-400 text-sm">
+                        <p className="text-muted text-sm">
                             Har du allerede en konto?{' '}
-                            <Link to="/login" className="text-secondary hover:text-emerald-400 font-medium transition-colors">
+                            <Link to="/login" className="text-secondary hover:text-secondary font-medium transition-colors">
                                 Logg inn her
                             </Link>
                         </p>

@@ -10,7 +10,7 @@ export default function KnownItemSuggestions({ suggestions, activeIndex, onSelec
     return (
         <ul
             role="listbox"
-            className="absolute left-0 right-0 top-full mt-1 z-20 bg-surface border border-white/10 rounded-xl shadow-2xl overflow-hidden"
+            className="absolute left-0 right-0 top-full mt-1 z-20 bg-surface border border-line rounded-xl shadow-2xl overflow-hidden"
         >
             {suggestions.map((item, i) => {
                 const cat = categoryName(item.categoryId);
@@ -22,11 +22,11 @@ export default function KnownItemSuggestions({ suggestions, activeIndex, onSelec
                         onMouseDown={(e) => e.preventDefault()}
                         onMouseEnter={() => onHover && onHover(i)}
                         onClick={() => onSelect(item)}
-                        className={`flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer text-sm transition-colors ${i === activeIndex ? 'bg-primary/20 text-white' : 'text-gray-200 hover:bg-white/5'
+                        className={`flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer text-sm transition-colors ${i === activeIndex ? 'bg-primary/20 text-ink' : 'text-ink hover:bg-ink/5'
                             }`}
                     >
                         <span className="truncate">{item.name}</span>
-                        {cat && <span className="text-xs text-gray-500 flex-shrink-0">{cat}</span>}
+                        {cat && <span className="text-xs text-faint flex-shrink-0">{cat}</span>}
                     </li>
                 );
             })}

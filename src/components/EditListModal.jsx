@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
 
 export default function EditListModal({ isOpen, onClose, onSave, initialValue = '', title }) {
-    const { t } = useTranslation();
-    const effectiveTitle = title || t('list.title'); // Fallback title
+    const effectiveTitle = title || "Handleliste";
     const [name, setName] = useState(initialValue);
 
     useEffect(() => {
@@ -24,25 +22,25 @@ export default function EditListModal({ isOpen, onClose, onSave, initialValue = 
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="w-full max-w-sm bg-surface rounded-2xl shadow-2xl border border-white/10 flex flex-col">
-                <div className="flex items-center justify-between p-4 border-b border-white/10">
-                    <h2 className="text-lg font-bold text-white">{effectiveTitle}</h2>
-                    <button onClick={onClose} className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim backdrop-blur-sm">
+            <div className="w-full max-w-sm bg-surface rounded-2xl shadow-2xl border border-line flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-line">
+                    <h2 className="text-lg font-bold text-ink">{effectiveTitle}</h2>
+                    <button onClick={onClose} className="p-2 text-muted hover:text-ink rounded-lg hover:bg-ink/5 transition-colors">
                         <X size={20} />
                     </button>
                 </div>
 
                 <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-4">
                     <div>
-                        <label className="text-sm font-medium text-gray-300 mb-1 block">{t('common.name')}</label>
+                        <label className="text-sm font-medium text-ink/80 mb-1 block">Navn</label>
                         <input
                             type="text"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             autoFocus
-                            className="w-full bg-background border border-gray-700 rounded-xl py-3 px-4 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
-                            placeholder={t('common.enterName')}
+                            className="w-full bg-background border border-line-strong rounded-xl py-3 px-4 text-ink focus:outline-none focus:ring-2 focus:ring-primary/50"
+                            placeholder="Skriv inn navn..."
                         />
                     </div>
 
@@ -50,17 +48,17 @@ export default function EditListModal({ isOpen, onClose, onSave, initialValue = 
                         <button
                             type="button"
                             onClick={onClose}
-                            className="flex-1 py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-white font-medium transition-colors"
+                            className="flex-1 py-3 px-4 rounded-xl bg-ink/5 hover:bg-ink/10 text-ink font-medium transition-colors"
                         >
-                            {t('common.cancel')}
+                            Avbryt
                         </button>
                         <button
                             type="submit"
                             disabled={!name.trim()}
-                            className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-blue-600 text-white font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                            className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/85 text-on-accent font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                         >
                             <Check size={18} />
-                            {t('common.save')}
+                            Lagre
                         </button>
                     </div>
                 </form>
